@@ -1,0 +1,497 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sistem Gudang Editable Status</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<style>
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:Arial,sans-serif;
+}
+
+body{
+    background:#f4f6f9;
+    padding:20px;
+}
+
+.container{
+    max-width:1300px;
+    margin:auto;
+}
+
+.header{
+    background:linear-gradient(135deg,#2563eb,#1e40af);
+    color:white;
+    padding:25px;
+    border-radius:12px;
+    margin-bottom:20px;
+}
+
+.grid{
+    display:grid;
+    grid-template-columns:350px 1fr;
+    gap:20px;
+}
+
+.panel{
+    background:white;
+    padding:20px;
+    border-radius:12px;
+    box-shadow:0 2px 8px rgba(0,0,0,0.08);
+}
+
+input, select{
+    width:100%;
+    padding:12px;
+    margin-bottom:12px;
+    border:1px solid #ccc;
+    border-radius:8px;
+}
+
+button{
+    width:100%;
+    padding:12px;
+    border:none;
+    border-radius:8px;
+    background:#2563eb;
+    color:white;
+    cursor:pointer;
+    font-weight:bold;
+    margin-bottom:10px;
+}
+
+button:hover{
+    background:#1e40af;
+}
+
+.card-summary{
+    display:flex;
+    gap:15px;
+    margin-bottom:20px;
+}
+
+.card{
+    flex:1;
+    background:#eff6ff;
+    padding:20px;
+    border-radius:10px;
+    text-align:center;
+}
+
+.card h2{
+    color:#2563eb;
+}
+
+table{
+    width:100%;
+    border-collapse:collapse;
+}
+
+th{
+    background:#2563eb;
+    color:white;
+    padding:12px;
+}
+
+td{
+    padding:12px;
+    border-bottom:1px solid #ddd;
+}
+
+.status{
+    padding:5px 10px;
+    border-radius:20px;
+    color:white;
+    font-size:12px;
+    font-weight:bold;
+}
+
+.aman{
+    background:#16a34a;
+}
+
+.menipis{
+    background:#f59e0b;
+}
+
+.habis{
+    background:#dc2626;
+}
+
+.action-btn{
+    padding:6px 10px;
+    border:none;
+    border-radius:6px;
+    color:white;
+    cursor:pointer;
+}
+
+.edit-btn{
+    background:#f59e0b;
+}
+
+.delete-btn{
+    background:#dc2626;
+}
+
+@media(max-width:900px){
+    .grid{
+        grid-template-columns:1fr;
+    }
+
+    .card-summary{
+        flex-direction:column;
+    }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+    <div class="header">
+        <h1>📦 Sistem Gudang Terpadu</h1>
+        <p>Status barang sekarang bisa diedit manual</p>
+    </div>
+
+    <div class="grid">
+
+        <div class="panel">
+
+            <h2>➕ Tambah / Edit Barang</h2>
+
+            <form id="barangForm">
+
+                <input type="hidden" id="editIndex">
+
+                <input type="text" id="kode" placeholder="Kode Barang" required>
+                <input type="text" id="nama" placeholder="Nama Barang" required>
+                <input type="text" id="kategori" placeholder="Kategori" required>
+                <input type="number" id="stok" placeholder="Stok" required>
+                <input type="text" id="lokasi" placeholder="Lokasi Rak" required>
+
+                
+
+                <button type="submit">Simpan Barang</button>
+
+            </form>
+
+            <hr style="margin:20px 0;">
+
+            <h2>📥 Import Excel</h2>
+
+            <input type="file" id="excelFile" accept=".xlsx,.xls">
+
+            <button onclick="importExcel()">Upload Data Excel</button>
+
+            <button onclick="downloadTemplate()">Download Template Excel</button>
+
+            <button onclick="exportExcel()">Download Semua Data Excel</button>
+
+        </div>
+
+        <div class="panel">
+
+            <div class="card-summary">
+
+                <div class="card">
+                    <h2 id="totalBarang">0</h2>
+                    <p>Total Barang</p>
+                </div>
+
+                <div class="card">
+                    <h2 id="totalStok">0</h2>
+                    <p>Total Stok</p>
+                </div>
+
+                <div class="card">
+                    <h2 id="stokMenipis">0</h2>
+                    <p>Status Menipis</p>
+                </div>
+
+            </div>
+
+            <input type="text" id="searchInput"
+            placeholder="Cari barang..." style="margin-bottom:15px;">
+
+            <table>
+
+                <thead>
+                    <tr>
+                        <th>Kode</th>
+                        <th>Nama</th>
+                        <th>Kategori</th>
+                        <th>Stok</th>
+                        <th>Lokasi</th>
+                        
+                        <th>Aksi</th>
+                    </tr>
+                </thead>
+
+                <tbody id="tableBody"></tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+
+let barangGudang = [];
+
+function cekPassword(){
+    const pwd = prompt("Masukkan password:");
+    return pwd === "12345";
+}
+
+
+
+function getClassStatus(status){
+
+    if(status === "Habis"){
+        return "habis";
+    }else if(status === "Menipis"){
+        return "menipis";
+    }else{
+        return "aman";
+    }
+}
+
+function renderTable(data){
+
+    const tableBody =
+    document.getElementById("tableBody");
+
+    tableBody.innerHTML = data.map((item,index)=>{
+
+        return `
+        <tr>
+
+            <td>${item.kode}</td>
+            <td>${item.nama}</td>
+            <td>${item.kategori}</td>
+            <td>${item.stok}</td>
+            <td>${item.lokasi}</td>
+
+            
+
+            <td>
+
+                <button class="action-btn edit-btn"
+                onclick="editBarang(${index})">
+                Edit
+                </button>
+
+                <button class="action-btn delete-btn"
+                onclick="hapusBarang(${index})">
+                Hapus
+                </button>
+
+            </td>
+
+        </tr>
+        `;
+
+    }).join("");
+
+    updateSummary();
+}
+
+function updateSummary(){
+
+    document.getElementById("totalBarang").innerText =
+    barangGudang.length;
+
+    document.getElementById("totalStok").innerText =
+    barangGudang.reduce((a,b)=>a+b.stok,0);
+
+    document.getElementById("stokMenipis").innerText =
+    barangGudang.filter(x=>x.status==="Menipis").length;
+}
+
+document.getElementById("barangForm")
+.addEventListener("submit",function(e){
+
+    e.preventDefault();
+
+    const editIndex =
+    document.getElementById("editIndex").value;
+
+    const data = {
+
+        kode: document.getElementById("kode").value,
+        nama: document.getElementById("nama").value,
+        kategori: document.getElementById("kategori").value,
+        stok: parseInt(document.getElementById("stok").value),
+        lokasi: document.getElementById("lokasi").value
+    };
+
+    if(!cekPassword()){ alert("Password salah"); return; }
+
+    if(editIndex === ""){
+        barangGudang.push(data);
+    }else{
+        barangGudang[editIndex] = data;
+    }
+
+    this.reset();
+
+    document.getElementById("editIndex").value = "";
+
+    renderTable(barangGudang);
+});
+
+function editBarang(index){
+
+    if(!cekPassword()){ alert('Password salah'); return; }
+
+    const item = barangGudang[index];
+
+    document.getElementById("editIndex").value = index;
+
+    document.getElementById("kode").value = item.kode;
+    document.getElementById("nama").value = item.nama;
+    document.getElementById("kategori").value = item.kategori;
+    document.getElementById("stok").value = item.stok;
+    document.getElementById("lokasi").value = item.lokasi;
+    
+}
+
+function hapusBarang(index){
+
+    if(confirm("Yakin hapus barang?")){
+
+        barangGudang.splice(index,1);
+
+        renderTable(barangGudang);
+    }
+}
+
+document.getElementById("searchInput")
+.addEventListener("keyup",function(){
+
+    const keyword = this.value.toLowerCase();
+
+    const filtered = barangGudang.filter(item=>
+
+        item.nama.toLowerCase().includes(keyword) ||
+        item.kode.toLowerCase().includes(keyword) ||
+        item.kategori.toLowerCase().includes(keyword)
+    );
+
+    renderTable(filtered);
+});
+
+function importExcel(){
+
+    const file =
+    document.getElementById("excelFile").files[0];
+
+    if(!file){
+
+        alert("Pilih file Excel terlebih dahulu");
+
+        return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = function(e){
+
+        const data = new Uint8Array(e.target.result);
+
+        const workbook =
+        XLSX.read(data,{type:'array'});
+
+        const sheet =
+        workbook.Sheets[workbook.SheetNames[0]];
+
+        const json =
+        XLSX.utils.sheet_to_json(sheet);
+
+        json.forEach(item=>{
+
+            barangGudang.push({
+
+                kode:item.kode || "",
+                nama:item.nama || "",
+                kategori:item.kategori || "",
+                stok:parseInt(item.stok) || 0,
+                lokasi:item.lokasi || "",
+                status:item.status || "Aman"
+            });
+
+        });
+
+        renderTable(barangGudang);
+
+        alert("Data Excel berhasil diupload");
+    };
+
+    reader.readAsArrayBuffer(file);
+}
+
+function exportExcel(){
+
+    const worksheet =
+    XLSX.utils.json_to_sheet(barangGudang);
+
+    const workbook =
+    XLSX.utils.book_new();
+
+    XLSX.utils.book_append_sheet(
+        workbook,
+        worksheet,
+        "Data Gudang"
+    );
+
+    XLSX.writeFile(workbook,"Data_Gudang.xlsx");
+}
+
+function downloadTemplate(){
+
+    const template = [
+        {
+            kode:"BRG001",
+            nama:"Laptop",
+            kategori:"Elektronik",
+            stok:10,
+            lokasi:"A-01",
+            status:"Aman"
+        }
+    ];
+
+    const worksheet =
+    XLSX.utils.json_to_sheet(template);
+
+    const workbook =
+    XLSX.utils.book_new();
+
+    XLSX.utils.book_append_sheet(
+        workbook,
+        worksheet,
+        "Template"
+    );
+
+    XLSX.writeFile(
+        workbook,
+        "Template_Data_Gudang.xlsx"
+    );
+}
+
+renderTable(barangGudang);
+
+</script>
+
+</body>
+</html>
